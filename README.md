@@ -24,7 +24,7 @@ uv run --locked facebook-automation --version
 
 Publishing also needs `ffmpeg` and `ffprobe`.
 
-Dependencies are pinned in `pyproject.toml` and `uv.lock`: Camoufox 0.5.7, Playwright 1.60.0, [inbox-automation](https://github.com/suenot/inbox-automation) 0.3.3 and [metadata-automation](https://github.com/suenot/metadata-automation).
+Dependencies are pinned in `pyproject.toml` and `uv.lock`: Camoufox 0.5.7, Playwright 1.60.0, [inbox-automation](https://github.com/suenot/inbox-automation) 0.3.4 and [metadata-automation](https://github.com/suenot/metadata-automation).
 
 The two commands keep separate browser profiles, so sign in once for each one you use.
 
@@ -56,7 +56,7 @@ uv run facebook-automation logout --account main
 | 0 | Done |
 | 2 | Wrong input, or a sign-in is needed |
 | 3 | Failed before anything was sent |
-| 4 | The click on Send happened, but Facebook did not confirm it. Look at the chat; the same request is never sent again |
+| 4 | The click on Send happened, but Facebook did not confirm it or the result could not be saved. Look at the chat; the same request is never sent again |
 
 The id of an end-to-end encrypted chat starts with `e`: one person can have an encrypted chat and an ordinary one. `messages --before MESSAGE_ID` reads the messages before that one.
 
