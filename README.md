@@ -24,7 +24,7 @@ uv run --locked facebook-automation --version
 
 Publishing also needs `ffmpeg` and `ffprobe`.
 
-Dependencies are pinned in `pyproject.toml` and `uv.lock`: Camoufox 0.5.7, Playwright 1.60.0, [inbox-automation](https://github.com/suenot/inbox-automation) 0.3.2 and [metadata-automation](https://github.com/suenot/metadata-automation).
+Dependencies are pinned in `pyproject.toml` and `uv.lock`: Camoufox 0.5.7, Playwright 1.60.0, [inbox-automation](https://github.com/suenot/inbox-automation) 0.3.3 and [metadata-automation](https://github.com/suenot/metadata-automation).
 
 The two commands keep separate browser profiles, so sign in once for each one you use.
 
