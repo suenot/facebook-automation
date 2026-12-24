@@ -68,7 +68,8 @@ def conversation(raw: dict, me: dict) -> dict:
     other = None if raw["group"] else person(raw["id"].lstrip("e"), raw["title"])
     last = None
     if raw["time"]:
-        # An encrypted chat may not say who wrote last. One's own message never leaves a chat unread.
+        # An encrypted chat may not say who wrote last. One's own message never leaves a chat unread; the reverse is a
+        # guess, and the harmless one: a message already read elsewhere is not announced as news.
         outgoing = raw["sender"] == me["id"] if raw["sender"] else not raw["unread"]
         sender = me if outgoing else other or person(raw["sender"] or raw["id"].lstrip("e"))
         text = YOU.sub("", raw["text"], count=1) if raw["sender"] == me["id"] and not raw["admin"] else raw["text"]
@@ -89,7 +90,7 @@ def attachments(raw: dict) -> list[dict]:
 
 
 def messages(raws: list[dict], conversation: str, me: dict, other: str = "") -> list[dict]:
-    """Newest first. "other" is the name of the other person in a chat of two.
+    """Newest first, and "raws" of one millisecond have to come so. "other" is the name of the other person in a chat of two.
 
     The list of chats knows only the time of the newest message, so that time with the chat makes the message's id: the
     list and the chat name one message alike. Messages of one millisecond get a number, the newest of them none."""
@@ -146,6 +147,7 @@ class Facebook(Client):
         error = blocked(self.page.url)
         if error:
             raise error
+        await self._ready()  # leaving a chat may have failed, and an open chat marks what comes as read
         return json.dumps([[r["id"], r["time"], r["unread"]] for r in await self._rows()])
 
     async def conversations(self, limit=PAGE) -> list[dict]:
@@ -276,23 +278,27 @@ class Facebook(Client):
     async def _enter(self, conversation):
         address = path(conversation_id(conversation))
         await self._ready()
-        row = self.page.locator(f'[role=grid] a[role=link][href*="{address}/"]')
-        if await row.count() == 1 and not await self._present(page_.DIALOG):
-            await row.click(timeout=self.timeout * 1000)
-        else:  # a chat opens by its address under a dialog too
-            await self._goto(ORIGIN + address + "/")
-        deadline = time.monotonic() + 10
-        while self._at() != address and time.monotonic() < deadline:
-            error = blocked(self.page.url)
-            if error:
-                raise error
-            await asyncio.sleep(0.1)
-        self._same(conversation)
-        if not await self._wait(page_.MESSAGE, page_.FIELD):
-            raise InboxError("CONVERSATION_NOT_FOUND", "Messenger did not open this conversation.", 3)
+        try:
+            row = self.page.locator(f'[role=grid] a[role=link][href*="{address}/"]')
+            if await row.count() == 1 and not await self._present(page_.DIALOG):
+                await row.click(timeout=self.timeout * 1000)
+            else:  # a chat opens by its address under a dialog too
+                await self._goto(ORIGIN + address + "/")
+            deadline = time.monotonic() + 10
+            while self._at() != address and time.monotonic() < deadline:
+                error = blocked(self.page.url)
+                if error:
+                    raise error
+                await asyncio.sleep(0.1)
+            self._same(conversation)
+            if not await self._wait(page_.MESSAGE, page_.FIELD):
+                raise InboxError("CONVERSATION_NOT_FOUND", "Messenger did not open this conversation.", 3)
+        except BaseException:
+            await self._leave()
+            raise
 
     async def _leave(self):
-        """An open chat marks every new message as read. The next use repairs a failure here."""
+        """An open chat marks every new message as read. The next look repairs a failure here."""
         try:
             await self._goto(CHATS)
             await self._ready()
@@ -358,7 +364,11 @@ async def signed_in(context) -> bool:
         if not at.startswith("/messages") and not CHALLENGE.search(at):
             await page.goto(CHATS, wait_until="domcontentloaded", timeout=45_000)
             await page.wait_for_timeout(8000)  # the page decides by itself whether it asks for the PIN
-        return blocked(page.url) is None and bool(await page.evaluate(page_.PRESENT, [page_.ROW])) and not await page.evaluate(page_.PRESENT, [page_.DIALOG])
+        seen = await page.evaluate(page_.PRESENT, [page_.ROW, page_.LIST])
+        if seen == page_.LIST:  # not loaded yet, or an account without chats
+            await page.wait_for_timeout(8000)
+            seen = await page.evaluate(page_.PRESENT, [page_.ROW, page_.LIST])
+        return blocked(page.url) is None and bool(seen) and not await page.evaluate(page_.PRESENT, [page_.DIALOG])
     except BrowserError:
         return False
 

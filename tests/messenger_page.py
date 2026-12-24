@@ -13,7 +13,7 @@ HTML = r"""<!doctype html><title>Messenger</title>
  [role=dialog]{position:fixed;inset:0;background:#fffc}</style>
 <div id="left" class="area"><div role="grid"></div></div><div id="right" role="main"></div>
 <script>
-const ME = '100000000000001', ANN = '100000000000002', BOB = '100000000000003', FIRST = 1700000000000, PIN = false;
+const ME = '100000000000001', ANN = '100000000000002', BOB = '100000000000003', FIRST = 1700000000000, PIN = false, EMPTY = false;
 const big = value => { const n = BigInt(value); return [Number(n >> 32n), Number(n & 0xffffffffn) | 0]; };
 const hide = text => 'v1:' + btoa(unescape(encodeURIComponent(text)));
 const modules = {
@@ -50,6 +50,7 @@ chats[0].messages[48] = message(ANN, FIRST + 48000, '', {isUnsent: true});
 chats[0].messages[47] = message(ME, FIRST + 47000, 'passed on', {isForwarded: true});
 for (let n = 0; n < 35; n++) chats.push({id: String(5000 + n), title: 'P' + n, messages: [message(ME, FIRST - 1e6 - n * 1000, 'old')]});
 
+if (EMPTY) chats.length = 0;
 const left = document.querySelector('#left'), grid = left.firstChild, right = document.querySelector('#right');
 const names = {[ANN]: 'Ann Lee', [BOB]: 'Bob'}, address = chat => '/messages/' + (chat.secret ? 'e2ee/' : '') + 't/' + chat.id + '/';
 let drawn = 0;

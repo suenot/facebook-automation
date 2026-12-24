@@ -72,7 +72,9 @@ ROWS = "([rows]) => {" + HELPERS + r"""
 
 MESSAGES = "([messages]) => {" + HELPERS + r"""
   const found = [];
-  for (const row of document.querySelectorAll(messages)) {
+  // Newest first, as they stand on the screen. The page has no other order for messages of one millisecond.
+  const top = row => row.getBoundingClientRect().top;
+  for (const row of [...document.querySelectorAll(messages)].reverse().sort((a, b) => top(b) - top(a))) {
     const item = around(row, 40, props => props.message && props.message.messageId ? props.message : null);
     if (!item) { found.push(null); continue; }
     const inside = [...row.querySelectorAll('*')];

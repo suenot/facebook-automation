@@ -11,6 +11,7 @@ from inbox_automation.browser import browser_session
 import pytest
 
 from facebook_automation.inbox import CHATS, Facebook, signed_in
+from facebook_automation.inbox_page import FIELD
 from messenger_page import ANN, BOB, FIRST, HTML, ME
 
 pytestmark = pytest.mark.skipif(not os.environ.get("FACEBOOK_AUTOMATION_BROWSER_TESTS"), reason="needs the browser")
@@ -25,18 +26,20 @@ async def failure(call):
 
 
 async def test_read_and_send_in_the_real_browser(tmp_path):
-    posted, pin = [], [True]
+    posted, pin, empty, offline = [], [True], [False], [False]
 
     def told(name):
         return [body for path, body in posted if path == name]
 
     async def answer(route):
         request = route.request
-        if request.method == "POST":
+        if offline[0] and request.url == CHATS:
+            await route.abort()
+        elif request.method == "POST":
             posted.append((urlparse(request.url).path, request.post_data))
             await route.fulfill(body="ok")
         else:
-            await route.fulfill(content_type="text/html", body=HTML.replace("PIN = false", "PIN = true") if pin[0] else HTML)
+            await route.fulfill(content_type="text/html", body=HTML.replace("PIN = false", f"PIN = {str(pin[0]).lower()}").replace("EMPTY = false", f"EMPTY = {str(empty[0]).lower()}"))
 
     (tmp_path / "profile").mkdir()
     async with browser_session(tmp_path / "profile") as context:
@@ -50,7 +53,11 @@ async def test_read_and_send_in_the_real_browser(tmp_path):
         assert (client.me, client.name) == (ME, "Max Owner")
         assert [m["text"] for m in await client.messages(SECRET)] == ["secret"]
         assert await failure(client.send(ANN, "x", None)) == ("DIALOG_OPEN", 3)
-        pin[0] = False
+        pin[0], empty[0] = False, True
+        await client.page.goto("about:blank")
+        assert await signed_in(context) is True  # an account without a single chat
+        assert await client.conversations(20) == []
+        empty[0] = False
         await client.page.goto("about:blank")
         assert await signed_in(context) is True
         posted.clear()
@@ -76,7 +83,22 @@ async def test_read_and_send_in_the_real_browser(tmp_path):
         older = await client.messages(ANN, 30, before=newest[-1]["id"])
         assert [m["text"] for m in older] == [f"line {n}" for n in range(44, 14, -1)]
         assert [m["text"] for m in await client.messages(ANN, 100, before=f"{FIRST + 2000}.{ANN}")] == ["line 1", "line 0"]
-        assert [(m["text"], m["sender"]["name"]) for m in await client.messages(GROUP)] == [("sure", "Bob"), ("plan", "Ann Lee"), ("yes", "Bob")]
+        assert [(m["text"], m["sender"]["name"]) for m in await client.messages(GROUP)] == [("sure", "Bob"), ("yes", "Bob"), ("plan", "Ann Lee")]
+
+        # An open chat marks what comes as read, so a chat that could not be left is left at the next look.
+        offline[0] = True
+        assert await client.messages(ANN, 1) and client.page.url != CHATS
+        offline[0] = False
+        assert await client.shown() and client.page.url == CHATS
+        # A chat that opened but did not show itself in time is left too.
+        wait = client._wait
+
+        async def never(*selectors, seconds=None):
+            return None if FIELD in selectors else await wait(*selectors, seconds=seconds)
+
+        client._wait = never
+        assert await failure(client.messages(ANN)) == ("CONVERSATION_NOT_FOUND", 3) and client.page.url == CHATS
+        client._wait = wait
 
         assert await client.send(ANN, "dry", None) is None and told("/sent") == []
         boundary = []
