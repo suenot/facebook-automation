@@ -4,18 +4,20 @@ build-backend = "hatchling.build"
 
 [project]
 name = "facebook-automation"
-version = "1.1.0"
-description = "Idempotent personal Facebook Reels CLI through persistent Camoufox"
+version = "1.2.0"
+description = "Messenger chats and personal Reels of your own Facebook account through its web page: command line and local HTTP API"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "camoufox==0.5.7",
   "playwright==1.60.0",
+  "inbox-automation @ git+https://github.com/suenot/inbox-automation@v0.3.3",
   "metadata-automation @ git+https://github.com/suenot/metadata-automation.git@994ecce4c904c9c1a7f5de9086ef2a9785c25efa",
 ]
 
 [project.scripts]
 facebook-publish = "facebook_automation.cli:main"
+facebook-automation = "facebook_automation.inbox:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/facebook_automation"]
