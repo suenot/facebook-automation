@@ -1,24 +1,121 @@
-# Facebook personal Reels CLI
+# facebook-automation
 
-facebook-publish publishes one finished local video as a **personal-profile Reel** through persistent Camoufox. It never targets a Page. A calling service supplies the account alias, file, audience, request ID and run time. Facebook documents [computer uploads and per-Reel Public audience selection](https://www.facebook.com/help/www/2862139500770200).
+Read and answer Messenger chats of your own Facebook account, and publish Reels, from the command line or through a small local HTTP API.
+It drives the web page of Facebook itself in [Camoufox](https://github.com/daijro/camoufox), so it needs no API key.
+
+| Command | What it does |
+|---|---|
+| `facebook-automation` | Messages: list chats, read, send, and a local HTTP service with new-message events |
+| `facebook-publish` | Publishing: one video as a Reel of a personal profile, each request at most once |
+
+> **Know the risk.** Facebook's terms restrict automated access. Facebook may ask for a verification, limit the account or suspend it. Use this only for your own account and at a human pace. It is not a tool for mass outreach: an account sends at most 40 messages a day unless you change that.
+
+## Install
+
+Needs Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/getting-started/installation/). macOS or Linux; on Linux also `xvfb`.
+
+~~~sh
+git clone https://github.com/suenot/facebook-automation
+cd facebook-automation
+uv sync --locked
+uv run --locked python -m camoufox fetch
+uv run --locked facebook-automation --version
+~~~
+
+Publishing also needs `ffmpeg` and `ffprobe`.
+
+Dependencies are pinned in `pyproject.toml` and `uv.lock`: Camoufox 0.5.7, Playwright 1.60.0, [inbox-automation](https://github.com/suenot/inbox-automation) 0.3.2 and [metadata-automation](https://github.com/suenot/metadata-automation).
+
+The two commands keep separate browser profiles, so sign in once for each one you use.
+
+## Messages
+
+### Sign in
+
+~~~sh
+uv run facebook-automation login --account main
+~~~
+
+A browser window opens. Sign in there; the password goes only to Facebook's page. Messenger then asks for the PIN of your end-to-end encrypted chats. Enter it, or choose to go on without restoring them: the window closes by itself after your answer. Without the PIN, older encrypted messages stay unreadable here.
+
+### Command line
+
+Every command prints one line of JSON to stdout; diagnostics go to stderr.
+
+~~~sh
+uv run facebook-automation accounts
+uv run facebook-automation conversations --account main --limit 20
+uv run facebook-automation messages --account main --conversation 100000000000002 --limit 20
+uv run facebook-automation send --account main --conversation 100000000000002 --request-id hello-1 --text "Hello"
+uv run facebook-automation status --account main --request-id hello-1
+uv run facebook-automation logout --account main
+~~~
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 2 | Wrong input, or a sign-in is needed |
+| 3 | Failed before anything was sent |
+| 4 | The click on Send happened, but Facebook did not confirm it. Look at the chat; the same request is never sent again |
+
+The id of an end-to-end encrypted chat starts with `e`: one person can have an encrypted chat and an ordinary one. `messages --before MESSAGE_ID` reads the messages before that one.
+
+A `--request-id` names one message. Once the message has left, repeating the command returns the first result and does not send twice; a request that failed before that (exit code 3) is tried again. `send --dry-run` types the message, checks it, clears the field and does not click Send.
+
+**Reading a chat marks it as read**, because Messenger does so for every chat that is opened. Listing chats and waiting for new messages open none. Typing shows "typing…" to the other person, in a dry run too.
+
+### Local service
+
+```sh
+export FACEBOOK_AUTOMATION_TOKEN="$(openssl rand -hex 24)"
+uv run facebook-automation serve --port 8802
+```
+
+The service keeps one headless browser open per account and listens on 127.0.0.1 only. Every request needs `Authorization: Bearer <token>`.
+
+| Request | Answer |
+|---|---|
+| `GET /health` | `{status, version, core}` |
+| `GET /accounts` | `{accounts: [{account, name, handle, status, error}]}`; status is `signing_in`, `starting`, `ready`, `signed_out` or `error` |
+| `POST /accounts` | Opens a sign-in window for a new account: `202 {account, status}` |
+| `POST /accounts/{account}/login` | Opens a sign-in window for an account that was signed out |
+| `DELETE /accounts/{account}` | Deletes the session from this computer |
+| `GET /accounts/{account}/conversations?limit=20` | `{conversations: [...]}`, latest first |
+| `GET /accounts/{account}/conversations/{id}/messages?limit=20&before=MESSAGE_ID` | `{messages: [...]}`, newest first |
+| `POST /accounts/{account}/conversations/{id}/messages` | Body `{text, request_id}`; answers `{status, message, error}` |
+| `GET /events?after=CURSOR&wait=25` | Waits for new messages: `{events: [{account, conversation, message}], cursor, reset}`. `reset: true` means events may have been missed, so read the conversations again |
+
+Errors are `{error: {code, message}}`. New messages are noticed by looking at the open list, which Messenger updates itself. An event therefore carries what the list shows: the text of the newest message, and for a picture or a file only that there is something. The message in the chat has the same id and says more.
+
+[linkedin-automation](https://github.com/suenot/linkedin-automation), [x-automation](https://github.com/suenot/x-automation), [instagram-automation](https://github.com/suenot/instagram-automation) and the packages of other networks serve the same API.
+
+### Settings
+
+| Variable | Default | |
+|---|---|---|
+| `FACEBOOK_AUTOMATION_STATE_DIR` | `~/.local/state/facebook-automation` | Browser profiles and the send journal, readable only by you |
+| `FACEBOOK_AUTOMATION_DAILY_SENDS` | `40` | Messages an account may send in 24 hours |
+| `FACEBOOK_AUTOMATION_TOKEN` | | Secret for `serve` |
+
+The journal keeps a digest of each message, not its text.
+
+### Limits
+
+Checked on the live site with a saved session: finding out who is signed in, listing chats, and reading ordinary and encrypted chats page by page. Groups, chats longer than one page of Messenger, encrypted chats restored with the PIN, and sending were so far checked only in the real browser against an invented page built like Messenger's.
+
+Text messages in existing chats. A long message takes about a minute, because it is typed key by key. Attachments are listed by kind; they are not downloaded or sent. A message request is listed and cannot be answered: accept it on Facebook first. Chats of Pages and Marketplace tools are not covered. An encrypted chat that this browser cannot read shows its messages without text.
+
+## Publishing
+
+`facebook-publish` publishes one finished local video as a **personal-profile Reel** through persistent Camoufox. It never targets a Page. A calling service supplies the account alias, file, audience, request ID and run time. Facebook documents [computer uploads and per-Reel Public audience selection](https://www.facebook.com/help/www/2862139500770200).
 
 The Key West Reel was published through this CLI on the bound personal profile with Public audience and Add AI label enabled: https://www.facebook.com/reel/1114289364465915 . A cookie-free browser opened the exact URL and played the video.
 
 The CLI, journal and controlled browser checks are implemented. Each account's current Facebook editor selectors require a visible acceptance run. The blank ui-contract.example.json is deliberately not a usable selector set: until accept-ui succeeds, publication stops with UI_NOT_VERIFIED before Post.
 
-## Install
+Set CAMOUFOX_EXECUTABLE_PATH only for an executable with the version.json of browser official/156.0.1-beta.34, the build paired with Camoufox 0.5.7. On Linux --headless uses a virtual display; macOS uses ordinary headless mode. Verify the browser in each target environment before unattended use.
 
-Use Python 3.12, uv, ffmpeg/ffprobe, the pinned [metadata-automation](https://github.com/suenot/metadata-automation), and the paired Camoufox browser:
-
-~~~sh
-uv sync --locked --python 3.12
-uv run --locked python -m camoufox fetch
-uv run --locked facebook-publish --version
-~~~
-
-Dependencies are pinned to camoufox 0.5.7, playwright 1.60.0 and browser official/156.0.1-beta.34. Set CAMOUFOX_EXECUTABLE_PATH only for an executable with that build's version.json. On Linux --headless uses a virtual display; macOS uses ordinary headless mode. Verify the browser in each target environment before unattended use.
-
-## Bind a personal profile
+### Bind a personal profile
 
 --profile-url must be the exact canonical personal URL returned by Facebook's authenticated /me route, either a handle or profile.php?id=... . --display-name records the expected visible name for later editor checks. The alias is local; it does not select another Facebook identity.
 
@@ -36,7 +133,7 @@ The importer needs read access to Firefox's profile and a consistent SQLite snap
 
 Each alias has its own persistent profile and stable device fingerprint. The profile lock covers login, UI acceptance, publication and reconciliation. A bound alias cannot silently switch to another profile. Existing state from the old Page-only release is rejected rather than reinterpreted as a personal profile. The new default state is .local/personal/; keep that directory and its journal together when moving or backing up the installation.
 
-## Accept the current editor
+### Accept the current editor
 
 Copy ui-contract.example.json to a private file, replace the target with the exact personal URL/name, and record selectors observed in the current Facebook editor. The adapter resolves `/me` both when opening the owned profile and immediately before Post; `profile_owner_marker` must prove control of that profile. The editor's caption, Public audience and final button selectors must resolve uniquely. The example's editor URL also requires live verification.
 
@@ -55,7 +152,7 @@ uv run --locked facebook-publish accept-ui \
 
 accept-ui uploads a private validated copy, checks the actor, exact caption, Public audience, requested Add AI label state and final button actionability, then records a private screenshot. It **does not click Post**. `--ai-generated` enables the observed Add AI label switch and requires its checked state again immediately before Post. Preparation selectors cannot activate the final Post button, an associated label or another HTML form submit control. Unknown UI state fails before publication. The acceptance revision changes when identity or selector rules change. The CLI verifies Public for each Reel; it does not change the account's default audience.
 
-## Publish from another service
+### Publish from another service
 
 ~~~sh
 uv run --locked facebook-publish publish-reel \
@@ -85,7 +182,7 @@ uv run --locked facebook-publish reconcile \
 
 reconcile never opens the editor or clicks Post. Do not create a new request ID to bypass an uncertain result.
 
-## Local data and verification
+### Local data and verification
 
 Profiles, cookie-derived session data, journal and screenshots stay in Git-ignored .local/ with private permissions. Back up the whole state directory with all CLI processes stopped. Failure screenshots can contain personal information; clean old diagnostics manually. Neither cookies nor full DOM enter normal logs.
 
