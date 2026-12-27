@@ -103,6 +103,8 @@ The journal keeps a digest of each message, not its text.
 
 Checked on the live site with a saved session: finding out who is signed in, listing chats, and reading ordinary and encrypted chats page by page. Groups, chats longer than one page of Messenger, encrypted chats restored with the PIN, and sending were so far checked only in the real browser against an invented page built like Messenger's.
 
+What was not checked live still needs people with real accounts: [testers wanted](https://github.com/suenot/facebook-automation/issues/5).
+
 Text messages in existing chats. A long message takes about a minute, because it is typed key by key. Attachments are listed by kind; they are not downloaded or sent. The list is the main one of Messenger: message requests, spam and archived chats, which Messenger keeps in separate folders, are not in it. Accept a request on Facebook first. Chats of Pages and Marketplace tools are not covered. An encrypted chat that this browser cannot read shows its messages without text.
 
 ## Publishing
